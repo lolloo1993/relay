@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Relay</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='7' fill='%23ffb23e'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css?v=7">
+</head>
+<body>
+  <header>
+    <div class="brand">Relay</div>
+    <input id="name" maxlength="60" title="Name of this jam" aria-label="Name of this jam">
+    <div class="group">
+      <button id="btnStart" title="Back to bar 1 (Home)">⏮</button>
+      <button id="btnPlay" class="big" title="Play / stop (Space)">▶</button>
+      <button id="btnRec" class="big" title="Record (R)">●</button>
+      <button id="btnArm" title="When on, Play (here or on your gear) also records (A)" aria-pressed="false">Rec on Play</button>
+    </div>
+    <div class="group">
+      <button id="btnLoop" title="Loop the selected bars (L)">Loop</button>
+      <button id="btnClick" title="Metronome (C)">Click</button>
+      <button id="btnSync" title="Play and Stop also start and stop your gear">Gear sync</button>
+    </div>
+    <label class="bpm">BPM <input id="bpm" type="number" min="40" max="240" step="1"></label>
+    <div id="pos" title="Bar . beat">1.1</div>
+    <div id="rectime" title="Length of the take being recorded (minutes:seconds)" hidden>● 0:00</div>
+    <div class="group files">
+      <button id="btnGear" title="Change devices or run the timing check again">⚙ Gear</button>
+      <button id="btnNew">New</button>
+      <button id="btnOpen" title="Open a .relay file, or add audio as a reference track">Open</button>
+      <button id="btnSave" class="primary" title="Save a .relay file to send">Save</button>
+      <button id="btnExport" title="Save the mix as audio, full quality">Export WAV</button>
+      <button id="btnMp3" title="Save the mix as a much smaller audio file">Export MP3</button>
+    </div>
+  </header>
+  <button id="status" title="Open setup">Gear not connected.</button>
+
+  <main id="scroll">
+    <div id="content">
+      <div class="row ruler">
+        <div class="head">Drag over bars to loop</div>
+        <canvas id="ruler"></canvas>
+      </div>
+      <div id="lanes"></div>
+      <div id="playhead"></div>
+    </div>
+    <div id="empty">
+      <h2>Record the first layer</h2>
+      <ol>
+        <li><button id="emptySetup" class="primary">Connect your gear</button> and run the timing check once.</li>
+        <li>Set the BPM, then press <b>●</b> (or <b>R</b>). You get one bar of count-in.</li>
+        <li>Press <b>Save</b> and send the file to your friend. When theirs comes back, <b>Open</b> it.</li>
+      </ol>
+      <p>Want something to play along to? Drop an audio file anywhere on this window.</p>
+    </div>
+  </main>
+
+  <div id="countin" hidden></div>
+  <div id="toasts" aria-live="polite"></div>
+  <input type="file" id="file" accept=".relay,.zip,audio/*,.wav,.mp3,.flac,.ogg,.m4a" multiple hidden>
+  <div id="drop" hidden><b>Drop audio to add a reference track</b><span>or a .relay file to open it</span></div>
+
+  <dialog id="setup">
+    <form method="dialog">
+      <h2>Your gear</h2>
+      <div class="presets">
+        <span>Quick pick</span>
+        <button type="button" data-preset="digi">Digitakt</button>
+        <button type="button" data-preset="combo">Digitakt + EP-136</button>
+        <button type="button" data-preset="xd">Minilogue XD</button>
+      </div>
+      <div id="sPresetNote" class="result"></div>
+
+      <label class="field">Your name <input id="sName" maxlength="30" placeholder="shown on your takes"></label>
+
+      <label class="field">Sound in (what gets recorded) <select id="sIn"></select></label>
+      <label class="field">Channels
+        <select id="sMode">
+          <option value="stereo">Stereo (1 + 2)</option>
+          <option value="left">Input 1 only (mono)</option>
+          <option value="right">Input 2 only (mono)</option>
+          <option value="mono">1 + 2 mixed to mono</option>
+        </select>
+      </label>
+      <div class="meter" title="Input level"><div id="sMeter"></div></div>
+      <small id="sInCh"></small>
+
+      <label class="field">Sound out (where you listen) <select id="sOut"></select></label>
+      <div id="sLoop" class="result warn"></div>
+
+      <fieldset>
+        <legend>Gear that follows Play and Stop (MIDI)</legend>
+        <div id="sMidi"></div>
+        <label class="check"><input type="checkbox" id="sFollow"> Pressing Play or Stop on the gear also drives Relay</label>
+      </fieldset>
+
+      <label class="check"><input type="checkbox" id="sMonitor"> Hear the input through Relay (leave off if you hear your gear directly)</label>
+
+      <fieldset>
+        <legend>Timing check</legend>
+        <p>Stop the sequencer, put a short sharp sound on track 1 (or a fast patch on the synth) and turn it up.</p>
+        <div class="inline">
+          <label>Test note channel <input type="number" id="sChan" min="1" max="16"></label>
+          <button type="button" id="sCheck" class="primary">Run check</button>
+        </div>
+        <div id="sResult" class="result"></div>
+        <label class="inline">Timing correction <input type="number" id="sLatency" min="0" max="1000"> ms <small id="sLatencyNote"></small></label>
+      </fieldset>
+
+      <div class="inline end"><button value="close">Done</button></div>
+    </form>
+  </dialog>
+
+  <!-- raise the v= number with every change, so browsers drop their old copies -->
+  <script src="js/vendor/lame.min.js?v=7"></script>
+  <script src="js/util.js?v=7"></script>
+  <script src="js/store.js?v=7"></script>
+  <script src="js/midi.js?v=7"></script>
+  <script src="js/engine.js?v=7"></script>
+  <script src="js/setup.js?v=7"></script>
+  <script>if (window.Relay.SIM) document.write('<script src="tests/sim.js"><\/script>');</script>
+  <script src="js/ui.js?v=7"></script>
+</body>
+</html>
