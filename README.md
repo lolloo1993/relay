@@ -1,13 +1,13 @@
 # Relay
 
-Make music together by taking turns. Record layers from your synth or groovebox, send one file, and your friend plays it as a backing track with their gear locked to the same tempo, then records on top.
+Make music together by taking turns. Record layers from your synth or groovebox, send one file, and your friend plays it as a backing track with their gear set to the same tempo, then records on top.
 
 Everything stays on your computer. Nothing is uploaded.
 
 ## You need
 
 - **Edge or Chrome** on Windows or Mac.
-- Your gear connected by USB for MIDI (Play, Stop and clock).
+- Your gear connected by USB for MIDI (Play and Stop). Relay sends no MIDI clock: **set your gear to the BPM shown in Relay**.
 - A way to get its sound in: USB audio (Digitakt, EP-136) or an audio interface (Minilogue XD and other synths without USB audio).
 
 ## Use it
@@ -31,7 +31,7 @@ It stays on until you switch it off, so switch it off before you only want to li
 Drop an audio file (WAV, MP3, FLAC, OGG, M4A) anywhere on the window, or pick it with **Open**. It lands at the start marker (the small white flag on the bar numbers).
 
 - Drag its waveform to line it up. It snaps to bar lines; use **nudge** for milliseconds.
-- It does not stretch: set the BPM to the file's tempo so your gear stays in time.
+- It does not stretch: set the BPM, here and on your gear, to the file's tempo.
 - It is saved inside the `.relay` file, so your friend gets it too. Mute it before **Export WAV** or **Export MP3** if you do not want it in the mix.
 
 ## Export the mix
@@ -53,7 +53,7 @@ Click a bar number to start from there. Drag across bars to loop them.
 
 ## Good to know
 
-- **Gear sync** off: play your tracks without starting your gear.
+- **Play starts** chooses what Play and Stop drive: **Both**, **Relay** (tracks only) or **Instrument** (Digitakt or Minilogue only, tracks silent). To start and record, press **R** or switch **Rec on Play** on.
 - Patterns restart from step 1 when you press Play, so start from the bar where your pattern should begin, and make loops a multiple of the pattern length.
 - Opening your friend's file only adds tracks. Deleting a track on one side does not delete it on the other.
 - The browser keeps your current jam between visits, but **Save** a file for anything you care about.

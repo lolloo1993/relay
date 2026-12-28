@@ -15,7 +15,7 @@ window.Relay = window.Relay || {};
   const KEY = R.SIM ? 'relay-settings-sim' : 'relay-settings';
   const defaults = {
     name: '', inputId: null, inputLabel: '', channelMode: 'stereo', outputId: null, outputLabel: '',
-    midiOuts: null, midiSeen: [], follow: true, monitor: false, latency: {}, testChannel: 1, configured: false,
+    midiOuts: null, midiSeen: [], follow: true, playMode: 'both', monitor: false, latency: {}, testChannel: 1, configured: false,
   };
   let stored = {};
   try { stored = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { stored = {}; }

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Relay</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='7' fill='%23ffb23e'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="style.css?v=7">
+  <link rel="stylesheet" href="style.css?v=10">
 </head>
 <body>
   <header>
@@ -20,7 +20,12 @@
     <div class="group">
       <button id="btnLoop" title="Loop the selected bars (L)">Loop</button>
       <button id="btnClick" title="Metronome (C)">Click</button>
-      <button id="btnSync" title="Play and Stop also start and stop your gear">Gear sync</button>
+      <span class="modes" role="group" aria-label="What Play starts">
+        <small>Play starts</small>
+        <button data-mode="both" title="Your tracks and your instrument. Set the same BPM on the instrument.">Both</button>
+        <button data-mode="relay" title="Only the tracks in Relay; your instrument stays still">Relay</button>
+        <button data-mode="gear" title="Only your instrument (Digitakt, Minilogue); the tracks stay silent">Instrument</button>
+      </span>
     </div>
     <label class="bpm">BPM <input id="bpm" type="number" min="40" max="240" step="1"></label>
     <div id="pos" title="Bar . beat">1.1</div>
@@ -113,13 +118,13 @@
   </dialog>
 
   <!-- raise the v= number with every change, so browsers drop their old copies -->
-  <script src="js/vendor/lame.min.js?v=7"></script>
-  <script src="js/util.js?v=7"></script>
-  <script src="js/store.js?v=7"></script>
-  <script src="js/midi.js?v=7"></script>
-  <script src="js/engine.js?v=7"></script>
-  <script src="js/setup.js?v=7"></script>
+  <script src="js/vendor/lame.min.js?v=10"></script>
+  <script src="js/util.js?v=10"></script>
+  <script src="js/store.js?v=10"></script>
+  <script src="js/midi.js?v=10"></script>
+  <script src="js/engine.js?v=10"></script>
+  <script src="js/setup.js?v=10"></script>
   <script>if (window.Relay.SIM) document.write('<script src="tests/sim.js"><\/script>');</script>
-  <script src="js/ui.js?v=7"></script>
+  <script src="js/ui.js?v=10"></script>
 </body>
 </html>

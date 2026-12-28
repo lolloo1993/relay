@@ -112,7 +112,7 @@
     for (let i = 0; i < Math.min(2, audio.numberOfChannels); i++) channels.push(audio.getChannelData(i).slice());
     const name = file.name.replace(/\.[^.]+$/, '').slice(0, 80) || 'Reference';
     store.addTrack({ name, ref: true, offset: R.engine.cursorBar * R.engine.barSeconds(), channels, sampleRate: audio.sampleRate });
-    R.toast(`Added "${name}". Set the BPM to its tempo so your gear stays in time.`, { timeout: 8000 });
+    R.toast(`Added "${name}". Set the BPM here and on your gear to its tempo.`, { timeout: 8000 });
   };
 
   store.removeTrack = function (id) {

@@ -1,12 +1,12 @@
 'use strict';
 /*
  * Simulated gear, loaded only with ?sim in the address. It stands in for the MIDI port and the
- * audio input: a "synth" that beeps on test notes and on every beat of the MIDI clock, with a
+ * audio input: a "synth" that beeps on test notes and, after Start, on every beat at the project BPM, with a
  * known delay, so recording alignment can be checked without hardware. Nothing reaches the speakers.
  */
 (function (R) {
   const E = R.engine;
-  const sim = (window.sim = { delay: 0.08, bleed: 0, log: [], running: false, ticks: 0, deaf: false });
+  const sim = (window.sim = { delay: 0.08, bleed: 0, log: [], running: false, deaf: false });
   let dest = null;
   let bleedGain = null;
   let click = null;
@@ -35,6 +35,19 @@
     src.start(Math.max(E.ctx.currentTime, R.clock.toAudio(perfTime) + sim.delay));
   }
 
+  /* Its own sequencer: from Start to Stop it beeps on every beat at the project's BPM. */
+  let timer = null;
+  function run(from) {
+    halt();
+    sim.running = true;
+    const beat = 60000 / R.project.bpm;
+    let n = 0;
+    const next = () => { while (from + n * beat < performance.now() + 200) play(from + n++ * beat); };
+    next();
+    timer = setInterval(next, 50);
+  }
+  function halt() { sim.running = false; clearInterval(timer); }
+
   const port = {
     id: 'sim-out', name: 'Digitakt (simulated)', state: 'connected',
     open: () => Promise.resolve(),
@@ -43,23 +56,16 @@
       const status = data[0];
       sim.log.push({ status, at, sent: performance.now() });
       if (sim.log.length > 20000) sim.log.splice(0, 10000);
-      if (status === 0xfa) { sim.running = true; sim.ticks = 0; }
-      else if (status === 0xfc) sim.running = false;
-      else if (status === 0xf8 && sim.running) { if (sim.ticks % 24 === 0) play(at); sim.ticks++; }
+      if (status === 0xfa) run(at);
+      else if (status === 0xfc) setTimeout(halt, Math.max(0, at - performance.now() - 200));
       else if ((status & 0xf0) === 0x90) play(at);
     },
   };
   const inPort = { id: 'sim-in', name: 'Digitakt (simulated)', state: 'connected', onmidimessage: null };
-  /* A button on the gear: like a clock slave, it starts on the first tick after the press. */
+  /* A button on the gear: it starts at once. */
   sim.press = (what) => {
     const now = performance.now();
-    if (what === 'stop') sim.running = false;
-    else {
-      sim.running = true;
-      sim.ticks = 0;
-      /* ticks already queued for later than the press have to be played now */
-      sim.log.filter((m) => m.status === 0xf8 && m.at >= now).forEach((m) => { if (sim.ticks++ % 24 === 0) play(m.at); });
-    }
+    if (what === 'stop') halt(); else run(now);
     inPort.onmidimessage({ data: [what === 'stop' ? 0xfc : 0xfa], timeStamp: now });
   };
 

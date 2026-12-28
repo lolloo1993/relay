@@ -1,7 +1,6 @@
 'use strict';
-/* MIDI ports and the clock that drives the gear (24 ticks per quarter note). */
+/* MIDI ports, and Play/Stop to and from the gear. No MIDI clock: the gear keeps its own tempo. */
 (function (R) {
-  const CLOCK = 0xf8;
   const START = 0xfa;
   const CONTINUE = 0xfb;
   const STOP = 0xfc;
@@ -29,7 +28,7 @@
     R.saveSettings();
   }
 
-  /* A mixer follows the clock but has nothing to start and makes no sound from a note. */
+  /* A mixer has nothing to start and makes no sound from a note. */
   midi.isMixer = (port) => /ep.?136|sidekick/i.test(port.name);
   midi.instruments = () => midi.selected().filter((o) => !midi.isMixer(o));
 
@@ -63,12 +62,10 @@
   };
 
   /*
-   * Clock. While stopped it runs freely at the project tempo, so the gear can be played at that tempo.
-   * While playing it is locked to the audio clock, so gear and backing tracks cannot drift apart.
+   * Timing: converts between audio time and the browser's clock, and sends Start and Stop at the
+   * right moment. Set the gear to the project's BPM by hand.
    */
-  const clock = (R.clock = { offset: null, next: null, anchor: null, ticks: 0, pendingStart: false, startSentAt: 0, end: null, ended: false });
-
-  clock.interval = () => 60000 / (R.project.bpm * 24);
+  const clock = (R.clock = { offset: null, start: null, end: null, startSentAt: 0, ended: false });
 
   /* offset: add it to an audio time (ms) to get the performance time at which that audio is heard */
   const readings = []; /* the browser's figure wobbles: go by the middle of the last half second */
@@ -88,60 +85,31 @@
 
   clock.pump = function () {
     clock.sync();
-    const now = performance.now();
-    const step = clock.interval();
-    const horizon = now + LOOKAHEAD_MS;
-    if (clock.next === null || clock.next < now - 100) clock.next = now + 5;
-    for (;;) {
-      const anchored = clock.anchor !== null;
-      const beforeDownbeat = anchored && clock.ticks === 0 && clock.next < clock.toPerf(clock.anchor) - step / 2;
-      if (anchored && !beforeDownbeat) {
-        const at = clock.toPerf(clock.anchor + (clock.ticks * step) / 1000);
-        if (at > horizon) break;
-        /* a known end: Stop goes out just ahead of the beat that would follow it */
-        if (clock.end !== null && at >= clock.toPerf(clock.end) - step / 2) {
-          midi.send([STOP], clock.toPerf(clock.end) - 1);
-          clock.anchor = clock.end = null;
-          clock.ended = true;
-          clock.next = at;
-          continue;
-        }
-        if (clock.pendingStart) {
-          clock.startSentAt = at - 1;
-          midi.send([START], at - 1);
-          clock.pendingStart = false;
-        }
-        midi.send([CLOCK], at);
-        clock.ticks++;
-        clock.next = at + step;
-      } else {
-        if (clock.next > horizon) break;
-        midi.send([CLOCK], clock.next);
-        clock.next += step;
-      }
+    const horizon = performance.now() + LOOKAHEAD_MS;
+    if (clock.start !== null && clock.toPerf(clock.start) <= horizon) {
+      clock.startSentAt = clock.toPerf(clock.start);
+      midi.send([START], clock.startSentAt);
+      clock.start = null;
+    }
+    if (clock.end !== null && clock.toPerf(clock.end) <= horizon) {
+      midi.send([STOP], clock.toPerf(clock.end) - 1); /* just ahead of the beat that would follow */
+      clock.end = null;
+      clock.ended = true;
     }
   };
 
-  /* Put the clock's downbeat on an audio time; optionally tell the gear to start there. */
-  clock.lock = function (audioTime, sendStart) {
-    clock.anchor = audioTime;
-    clock.ticks = 0;
-    clock.pendingStart = sendStart;
+  /* Send Start when the audio reaches this time; null when the gear is already running or stays still. */
+  clock.startAt = function (audioTime) {
+    clock.start = audioTime;
     clock.end = null;
     clock.ended = false;
   };
   clock.stopAt = (audioTime) => { clock.end = audioTime; };
 
-  /* First tick of the running grid at or after a moment: where a gear started by hand begins. */
-  clock.tickAfter = function (perfTime) {
-    const step = clock.interval();
-    return clock.next - Math.floor(Math.max(0, clock.next - perfTime) / step) * step;
-  };
-
   clock.stop = function (sendStop) {
-    const nothingToStop = clock.pendingStart || clock.ended;
-    clock.pendingStart = clock.ended = false;
-    clock.anchor = clock.end = null;
+    const nothingToStop = clock.start !== null || clock.ended;
+    clock.start = clock.end = null;
+    clock.ended = false;
     /* a queued Start must not arrive after the Stop */
     if (sendStop && !nothingToStop) midi.send([STOP], Math.max(performance.now(), clock.startSentAt + 2));
   };

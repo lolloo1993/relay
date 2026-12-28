@@ -23,8 +23,9 @@ Menu names for the Digitakt come from its OS 1.54 manual; older versions may dif
 |---|---|
 | SETTINGS > SYSTEM > USB CONFIG | **USB AUDIO/MIDI** |
 | SETTINGS > MIDI CONFIG > PORT CONFIG | INPUT FROM **USB**, OUTPUT TO **USB**, RECEIVE NOTES **on** |
-| SETTINGS > MIDI CONFIG > SYNC | CLOCK RECEIVE **on**, TRANSPORT RECEIVE **on**, TRANSPORT SEND **on**, CLOCK SEND off |
+| SETTINGS > MIDI CONFIG > SYNC | CLOCK RECEIVE **off**, TRANSPORT RECEIVE **on**, TRANSPORT SEND **on**, CLOCK SEND off |
 | SETTINGS > MIDI CONFIG > CHANNELS | TRACK 1 on channel **1** (default) |
+| Tempo | The same BPM as in Relay (Relay sends no MIDI clock) |
 | SETTINGS > AUDIO ROUTING | INT TO MAIN **ON**; USB TO MAIN sets how loud Relay is |
 
 Make track 1 the active track and put a short kick on it.
@@ -37,14 +38,14 @@ Make track 1 the active track and put a short kick on it.
 | A4 | Done. Set BPM 100, press **Space** | Digitakt starts, at 100 BPM. Space again stops it | |
 | A5 | Press **PLAY** on the Digitakt, then **STOP** | Relay starts and stops with it | |
 | A6 | Program a kick on every beat. Press **R**, let it run 4 bars, press **Space** | 4-beat count-in, then Digitakt starts by itself. A new track with hits on the beats | |
-| A7 | **The timing test.** Turn **Gear sync off**, **Click on**, press Space | Recorded kick and click land together, no "flam". If not, type a value in **nudge** (negative = earlier) and note it: ___ ms | |
-| A8 | Gear sync on. Drag over bars 1–4 on the ruler. Press **R** | Records exactly 4 bars and stops by itself | |
+| A7 | **The timing test.** Set **Play starts: Relay**, **Click on**, press Space | Recorded kick and click land together, no "flam". If not, type a value in **nudge** (negative = earlier) and note it: ___ ms | |
+| A8 | **Play starts: Both**. Drag over bars 1–4 on the ruler. Press **R** | Records exactly 4 bars and stops by itself | |
 | A9 | Change to a hi-hat pattern, press **R** again | You hear the earlier take while recording | |
-| A10 | Press **S** (solo) on the new take, Gear sync off, Space | Only hi-hats. Hearing the kick means the output leaks into the recording | |
+| A10 | Press **S** (solo) on the new take, Play starts: Relay, Space | Only hi-hats. Hearing the kick means the output leaks into the recording | |
 | A11 | Try mute, volume, delete + **Undo**, **Loop** on/off, **Export WAV**, **Export MP3** | All behave | |
 | A12 | **Save**, then **New**, then **Open** the saved file | Same tracks come back | |
 | A13 | **Rec on Play** on, loop bars 1–4, press **PLAY on the Digitakt** | Recording starts at once, ends after 4 bars, Digitakt stops | |
-| A14 | **The timing test for A13.** Loop off, Gear sync off, Click on, solo that take, Space | Kick and click together. If this take is off but A7 was not, note by how much: ___ ms | |
+| A14 | **The timing test for A13.** Loop off, Play starts: Relay, Click on, solo that take, Space | Kick and click together. If this take is off but A7 was not, note by how much: ___ ms | |
 | A15 | Rec on Play off, press PLAY on the Digitakt | Tracks play, nothing is recorded | |
 | A16 | Drag an MP3 onto the window, set the BPM to its tempo, drag it so its first beat sits on a bar line | A blue "reference" track that plays in time with the Digitakt | |
 
@@ -55,7 +56,7 @@ Make track 1 the active track and put a short kick on it.
 **Cables: three, and all are needed**
 1. Digitakt audio out (headphone or main outs) into an EP-136 input. You need a 6.35 mm to 3.5 mm cable or adapter.
 2. EP-136 USB to the laptop. This carries the **sound**.
-3. **Digitakt USB to the laptop as well.** This carries Play, Stop, clock and the test note. The EP-136 cannot pass these on to the Digitakt.
+3. **Digitakt USB to the laptop as well.** This carries Play, Stop and the test note. The EP-136 cannot pass these on to the Digitakt.
 
 **Digitakt:** change USB CONFIG to **USB MIDI**. Keep the MIDI settings from A.
 
@@ -86,7 +87,7 @@ The Minilogue XD sends **no sound over USB**, only MIDI.
 - Synth USB to the computer. On Windows, install Korg's **USB-MIDI driver**.
 - Headphones on the interface.
 
-**Synth (GLOBAL mode):** MIDI Route **USB+MIDI**, Clock Source **Auto (USB)**, receive transport **On**, global channel **1**. Names may differ slightly by firmware.
+**Synth (GLOBAL mode):** MIDI Route **USB+MIDI**, Clock Source **Internal**, receive transport **On**, global channel **1**, and the tempo set to the BPM in Relay. Names may differ slightly by firmware.
 
 | # | Do | You should see / hear | OK? |
 |---|---|---|---|
@@ -94,7 +95,7 @@ The Minilogue XD sends **no sound over USB**, only MIDI.
 | C2 | Choose the interface as **Sound in** and **Sound out**. One cable only: Channels = **Input 1 only** | Level bar moves when playing | |
 | C3 | Turn on the interface's direct monitoring; leave "Hear the input through Relay" off | You hear the synth without delay | |
 | C4 | Choose a patch with a sharp attack, **Run check** | Timing measured, not leaking | |
-| C5 | Start the synth's arpeggiator or sequencer, press Space in Relay | It follows Relay's tempo, starts and stops | |
+| C5 | Start the synth's arpeggiator or sequencer, press Space in Relay | It starts and stops with Relay, at the tempo you set | |
 | C6 | Press **R**, play along to the click | Take appears and sits on the grid when played back | |
 
 ---
@@ -102,7 +103,7 @@ The Minilogue XD sends **no sound over USB**, only MIDI.
 ## D. Passing it back and forth
 
 1. You record a loop at a fixed BPM, **Save**, send the `.relay` file (WeTransfer, Drive…).
-2. Friend presses **Open**. Your tracks appear, BPM included. Their synth follows it.
+2. Friend presses **Open**. Your tracks appear, BPM included. They set their synth to that BPM.
 3. Friend records, **Save**, sends it back.
 4. You **Open** it: "Added 1 new track". Your own volume and mute settings stay.
 
@@ -111,11 +112,11 @@ The Minilogue XD sends **no sound over USB**, only MIDI.
 | Problem | Try |
 |---|---|
 | Gear not in the lists | Check the USB mode, replug, reload the page |
-| MIDI port listed but gear does not start | Close other music software; check TRANSPORT RECEIVE and INPUT FROM; "Gear sync" must be on |
+| MIDI port listed but gear does not start | Close other music software; check TRANSPORT RECEIVE and INPUT FROM; "Play starts" must be Both or Instrument |
 | Test note not heard | RECEIVE NOTES on; track 1 active; turn it up; check the channel |
 | Take is silent | Watch the level bar in Setup; check Channels |
 | Take is always late or early by the same amount | Run the check again, or edit **Timing correction** in Setup |
-| Digitakt will not play after closing Relay | It is waiting for clock: turn CLOCK RECEIVE off |
+| Gear drifts away from the tracks | Its tempo must equal Relay's BPM; CLOCK RECEIVE off |
 | Crackles | Close other apps, plug the laptop into power, avoid USB hubs |
 
 **When reporting a problem**, send me: the step number, the status line text, what you saw, and a screenshot of Setup.

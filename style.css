@@ -55,7 +55,9 @@ header {
 #btnRec.on { background: var(--rec); border-color: var(--rec); color: #fff; }
 #btnArm.on { border-color: var(--rec); color: var(--rec); background: #33191d; }
 #btnPlay.armed { box-shadow: 0 0 0 2px var(--rec); }
-#btnLoop.on, #btnClick.on, #btnSync.on { border-color: var(--accent); color: var(--accent); background: #2d2618; }
+.modes { display: inline-flex; align-items: center; gap: 2px; }
+.modes small { color: var(--dim); margin-right: 4px; white-space: nowrap; }
+#btnLoop.on, #btnClick.on, .modes button.on { border-color: var(--accent); color: var(--accent); background: #2d2618; }
 .bpm { color: var(--dim); }
 #bpm { width: 72px; color: var(--text); }
 #pos { font: 600 22px/1 ui-monospace, Consolas, monospace; min-width: 70px; }

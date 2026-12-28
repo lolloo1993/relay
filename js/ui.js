@@ -220,7 +220,12 @@
     $('btnPlay').classList.toggle('armed', E.armed && !playing);
     $('btnLoop').classList.toggle('on', R.project.loop.on);
     $('btnClick').classList.toggle('on', E.click);
-    $('btnSync').classList.toggle('on', E.gearSync);
+    for (const b of document.querySelectorAll('[data-mode]')) {
+      const on = b.dataset.mode === R.settings.playMode;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', on);
+      b.disabled = playing;
+    }
     for (const id of ['bpm', 'btnNew', 'btnOpen']) $(id).disabled = playing;
     $('status').disabled = $('btnGear').disabled = busy();
   }
@@ -327,16 +332,25 @@
     $('btnStart').onclick = toStart;
     $('btnLoop').onclick = () => setLoop({ on: !R.project.loop.on });
     $('btnClick').onclick = () => { E.click = !E.click; buttons(); };
-    $('btnSync').onclick = () => {
-      E.gearSync = !E.gearSync;
-      buttons();
-      R.toast(E.gearSync ? 'Play and Stop now drive your gear.' : 'Your gear now stays still; only the tracks play.');
+    const MODES = {
+      both: 'Play now starts your tracks and your instrument.',
+      relay: 'Play now starts only the tracks; your instrument stays still.',
+      gear: 'Play now starts only your instrument; the tracks stay silent.',
     };
+    for (const b of document.querySelectorAll('[data-mode]')) {
+      b.onclick = () => {
+        R.settings.playMode = b.dataset.mode;
+        R.saveSettings();
+        buttons();
+        R.toast(MODES[b.dataset.mode]);
+      };
+    }
     $('bpm').onchange = (e) => {
       const bpm = Math.round(Math.max(40, Math.min(240, +e.target.value || 120)) * 10) / 10;
       if (R.project.tracks.some((t) => !t.ref) && !confirm('Recorded tracks do not stretch to a new tempo and will drift off the grid. Change anyway?')) { e.target.value = R.project.bpm; return; }
       R.project.bpm = bpm;
       e.target.value = bpm;
+      R.toast(`Set your gear to ${bpm} BPM too.`);
       R.store.changed();
     };
     $('name').onchange = (e) => { R.project.name = e.target.value.trim() || 'Untitled jam'; R.store.changed(); };

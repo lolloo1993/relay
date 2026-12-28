@@ -26,7 +26,7 @@
   `;
 
   const E = (R.engine = {
-    ctx: null, stream: null, state: 'stopped', cursorBar: 0, click: false, gearSync: true,
+    ctx: null, stream: null, state: 'stopped', cursorBar: 0, click: false,
     armed: false, stoppedAt: 0, run: null, level: 0, frames: 0,
   });
   const captures = new Set();
@@ -55,7 +55,7 @@
         const silent = ctx.createGain();
         silent.gain.value = 0;
         E.capture.connect(silent).connect(ctx.destination);
-        /* After 30 s of pure silence Chrome swaps the real output for a stand-in, which upsets the clock and
+        /* After 30 s of pure silence Chrome swaps the real output for a stand-in, which upsets the timing and
            the recording. An inaudible trace of signal (-100 dB) keeps the real output running. */
         const awake = ctx.createConstantSource();
         awake.offset.value = 1e-5;
@@ -215,6 +215,7 @@
   }
 
   function playSegment(run, at, from, to) {
+    if (R.settings.playMode === 'gear') return; /* only the gear starts: the tracks stay silent */
     for (const t of R.project.tracks) playSlice(run, t, at, from, to);
     run.segmentEnd = to === Infinity ? Infinity : at + (to - from);
   }
@@ -243,11 +244,11 @@
       const bar = E.barSeconds();
       const loop = E.loopRange();
       const pos = loop ? loop.start : E.cursorBar * bar;
-      /* t0: when the downbeat is heard. A gear started by hand began on the first tick after its Play,
-         which is just behind us: playback and recording pick up from there. */
+      /* t0: when the downbeat is heard. A gear started by hand began when Play was pressed, which is
+         just behind us: playback and recording pick up from there. */
       const t0 = gearTime === null
         ? E.ctx.currentTime + 0.25 + (record ? bar : 0)
-        : R.clock.toAudio(R.clock.tickAfter(gearTime));
+        : R.clock.toAudio(gearTime);
       const beat = bar / 4;
       const run = (E.run = {
         t0, pos, loop, record, sources: [], clicks: [], startedAt: performance.now(),
@@ -259,9 +260,8 @@
         for (let i = 0; i < 4; i++) E.beep(t0 - bar + i * beat, i ? 1000 : 1600, 0.06, 0.4, run.clicks);
       }
       playSegment(run, t0, pos, loop ? loop.end : Infinity);
-      /* join the running clock if the gear started it */
-      R.clock.lock(gearTime === null ? t0 : R.clock.toAudio(R.clock.next), gearTime === null && E.gearSync);
-      if (record && loop && E.gearSync) R.clock.stopAt(t0 + (loop.end - pos));
+      R.clock.startAt(gearTime === null && R.settings.playMode !== 'relay' ? t0 : null);
+      if (record && loop && R.settings.playMode !== 'relay') R.clock.stopAt(t0 + (loop.end - pos));
       R.emit('state');
     } finally {
       E.busy = false;
@@ -279,7 +279,7 @@
     E.state = 'stopped';
     if (!fromGear) E.stoppedAt = performance.now();
     [...run.sources, ...run.clicks].forEach((s) => { try { s.stop(); } catch (e) { /* already ended */ } });
-    R.clock.stop(E.gearSync && !fromGear);
+    R.clock.stop(R.settings.playMode !== 'relay' && !fromGear);
     if (run.capture) finishTake(run, end);
     R.emit('state');
   };
@@ -318,6 +318,8 @@
 
   E.onGear = function (what, time) {
     if (!R.settings.follow || !E.ctx) return;
+    /* set to start the instrument only: its own Play leaves Relay alone, unless it is to record */
+    if (what === 'start' && R.settings.playMode === 'gear' && !E.armed) return;
     /* a Start right after our own Stop is an echo of a Start we had already queued */
     if (what === 'start' && E.state === 'stopped' && performance.now() - E.stoppedAt > 250) E.start({ record: E.armed, gearTime: time || performance.now() });
     else if (what === 'stop' && E.run && performance.now() - E.run.startedAt > 500) E.stop({ fromGear: true });
