@@ -14,12 +14,19 @@
     return `hsl(${(h + 160) % 360} 70% 62%)`;
   };
   const busy = () => E.state === 'recording' || E.state === 'countin';
-  const tint = (t) => (t.ref ? '#7aa2ff' : color(t.author));
+  const hex = (css) => { const g = document.createElement('canvas').getContext('2d'); g.fillStyle = css; return g.fillStyle; };
+  const tint = (t) => t.color || (t.ref ? '#7aa2ff' : hex(color(t.author)));
+  const PRE = 0.01; /* cuts sit this far before the beat, so attacks survive */
+  let selected = null; /* { id, clip, point }: point is where Split cuts, in seconds */
+  const selection = () => {
+    const t = selected && R.project.tracks.find((x) => x.id === selected.id);
+    return t && t.clips[selected.clip] ? { t, c: t.clips[selected.clip] } : null;
+  };
 
   /* ---- drawing ---- */
   function layout() {
     const bar = E.barSeconds();
-    const end = R.project.tracks.reduce((m, t) => Math.max(m, t.offset + t.channels[0].length / t.sampleRate), 0);
+    const end = R.project.tracks.reduce((m, t) => t.clips.reduce((n, c) => Math.max(n, c.at + c.len), m), 0);
     view.bars = Math.max(16, Math.ceil(end / bar) + 4, R.project.loop.endBar + 2);
     view.barPx = Math.max(48, ($('scroll').clientWidth - HEAD - 2) / view.bars);
   }
@@ -87,17 +94,80 @@
     const g = canvasSize(canvas, width, LANE);
     grid(g, LANE, true);
     const p = peaksOf(t);
-    const perPx = (E.barSeconds() / view.barPx) * (t.sampleRate / 256);
-    const startPx = ((t.offset + t.nudge / 1000) / E.barSeconds()) * view.barPx;
-    g.fillStyle = R.store.audible(t) ? tint(t) : '#4a5163';
-    for (let x = Math.max(0, Math.floor(startPx)); x < width; x++) {
-      const a = Math.floor((x - startPx) * perPx);
-      if (a >= p.length) break;
-      let v = 0;
-      for (let i = Math.max(0, a); i < Math.min(p.length, a + Math.max(1, Math.ceil(perPx))); i++) v = Math.max(v, p[i]);
-      const h = Math.max(1, Math.min(1, v) * (LANE - 16));
-      g.fillRect(x, (LANE - h) / 2, 1, h);
-    }
+    const bar = E.barSeconds();
+    const perPx = (bar / view.barPx) * (t.sampleRate / 256);
+    const toPx = (seconds) => (seconds / bar) * view.barPx;
+    const tone = R.store.audible(t) ? tint(t) : '#4a5163';
+    t.clips.forEach((c, index) => {
+      const startPx = toPx(c.at + t.nudge / 1000);
+      const endPx = startPx + toPx(c.len);
+      const on = selected && selected.id === t.id && selected.clip === index;
+      g.globalAlpha = on ? 0.28 : 0.12;
+      g.fillStyle = tone;
+      g.fillRect(startPx, 3, endPx - startPx, LANE - 6);
+      g.globalAlpha = 1;
+      for (let x = Math.max(0, Math.floor(startPx)); x < Math.min(width, endPx); x++) {
+        const a = Math.floor((c.from * t.sampleRate) / 256 + Math.max(0, x - startPx) * perPx);
+        if (a >= p.length) break;
+        let v = 0;
+        for (let i = a; i < Math.min(p.length, a + Math.max(1, Math.ceil(perPx))); i++) v = Math.max(v, p[i]);
+        const h = Math.max(1, Math.min(1, v) * (LANE - 16));
+        g.fillRect(x, (LANE - h) / 2, 1, h);
+      }
+      g.strokeStyle = on ? '#fff' : tone;
+      g.lineWidth = on ? 2 : 1;
+      g.strokeRect(startPx + 1, 3, Math.max(1, endPx - startPx - 2), LANE - 6);
+      if (on && selected.point > c.at + t.nudge / 1000 && selected.point < c.at + t.nudge / 1000 + c.len) {
+        g.fillStyle = '#fff';
+        for (let y = 3; y < LANE - 3; y += 7) g.fillRect(toPx(selected.point), y, 1, 4);
+      }
+    });
+  }
+
+  function drawLanes() {
+    document.querySelectorAll('.lane').forEach((row, i) => drawLane(row.querySelector('canvas'), R.project.tracks[i]));
+    const on = !!selection();
+    $('editbar').hidden = !on;
+  }
+
+  /* ---- editing: the audio stays whole, clips only say which part plays where ---- */
+  function edit(change) {
+    if (busy()) { R.toast('Stop recording first.'); return; }
+    const s = selection();
+    if (!s) { R.toast('Click a clip first.'); return; }
+    const before = R.store.snapshot();
+    if (change(s.t, s.c) === false) return;
+    R.store.remember(before);
+    R.store.changed();
+    drawLanes();
+    E.restart();
+  }
+  const split = () => edit((t, c) => {
+    const cut = selected.point - PRE - t.nudge / 1000;
+    if (!(cut > c.at + 0.02 && cut < c.at + c.len - 0.02)) { R.toast('Click inside the clip where you want to cut, then Split.'); return false; }
+    const rest = { at: cut, from: c.from + (cut - c.at), len: c.at + c.len - cut };
+    c.len = cut - c.at;
+    t.clips.splice(selected.clip + 1, 0, rest);
+    selected.clip += 1;
+  });
+  const duplicate = () => edit((t, c) => {
+    /* the copy lands a whole number of beats later, so it stays in time */
+    const beat = E.barSeconds() / 4;
+    const step = Math.max(1, Math.ceil((c.len - 0.1) / beat)) * beat;
+    t.clips.push({ at: c.at + step, from: c.from, len: c.len });
+    selected = { id: t.id, clip: t.clips.length - 1, point: 0 };
+  });
+  const erase = () => edit((t) => {
+    t.clips.splice(selected.clip, 1);
+    selected = null;
+    R.toast('Clip deleted.', { label: 'Undo', timeout: 8000, action: undo });
+  });
+  function undo() {
+    if (busy()) return;
+    if (!R.store.undo()) return;
+    selected = null;
+    drawLanes();
+    E.restart();
   }
 
   const el = (tag, cls, props) => Object.assign(document.createElement(tag), { className: cls || '' }, props);
@@ -109,9 +179,14 @@
     const top = el('div', 'line');
     const name = el('input', 'tname', { value: t.name, title: 'Rename' });
     name.onchange = () => { t.name = name.value.trim().slice(0, 80) || t.name; R.store.changed(); };
+    const grip = el('button', 'icon grip', { textContent: '⠿', title: 'Drag to move this track up or down' });
+    dragToOrder(grip, t);
+    const swatch = el('input', 'swatch', { type: 'color', value: tint(t), title: 'Track colour' });
+    swatch.oninput = () => { t.color = swatch.value; head.style.borderLeftColor = t.color; drawLanes(); };
+    swatch.onchange = () => { R.store.changed('mix'); swatch.blur(); };
     const del = el('button', 'icon', { textContent: '✕', title: 'Delete track' });
     del.onclick = () => R.store.removeTrack(t.id);
-    top.append(name, del);
+    top.append(grip, swatch, name, del);
 
     const mid = el('div', 'line');
     const mute = el('button', 'ms mute' + (t.mute ? ' on' : ''), { textContent: 'M', title: 'Mute' });
@@ -136,37 +211,132 @@
     const canvas = el('canvas');
     row.append(head, canvas);
     drawLane(canvas, t);
-    if (t.ref) dragToMove(canvas, t);
+    editClips(canvas, t);
     return row;
   }
 
-  /* Reference audio rarely starts on its downbeat, so it can be slid along the timeline. */
-  function dragToMove(canvas, t) {
+  function dragToOrder(grip, t) {
+    let target = null;
+    const rows = () => [...document.querySelectorAll('.lane')];
+    const clear = () => rows().forEach((r) => r.classList.remove('dropat'));
+    grip.onpointerdown = (e) => {
+      if (busy() || e.button !== 0) return;
+      target = R.project.tracks.indexOf(t);
+      grip.setPointerCapture(e.pointerId);
+    };
+    grip.onpointermove = (e) => {
+      if (target === null) return;
+      clear();
+      const list = rows();
+      const over = list.findIndex((r) => e.clientY < r.getBoundingClientRect().bottom);
+      target = over < 0 ? list.length - 1 : over;
+      list[target].classList.add('dropat');
+    };
+    grip.onpointercancel = () => { target = null; clear(); };
+    grip.onpointerup = () => {
+      if (target === null) return;
+      const tracks = R.project.tracks;
+      const from = tracks.indexOf(t);
+      const to = target;
+      target = null;
+      clear();
+      if (from < 0 || from === to) return;
+      tracks.splice(to, 0, ...tracks.splice(from, 1));
+      R.store.changed();
+    };
+  }
+
+  /* Click a clip to select it and mark where to cut; drag it to move it. */
+  function editClips(canvas, t) {
     canvas.className = 'movable';
-    canvas.title = 'Drag to line it up with the bars';
-    let from = null;
+    canvas.title = 'Click to select, drag to move (Alt: no snapping)';
+    let drag = null;
+    const timeAt = (e) => ((e.clientX - canvas.getBoundingClientRect().left) / view.barPx) * E.barSeconds();
     canvas.onpointerdown = (e) => {
       if (busy() || e.button !== 0) return;
-      from = { x: e.clientX, offset: t.offset };
+      const time = timeAt(e) - t.nudge / 1000;
+      let index = t.clips.length - 1; /* the latest one is drawn on top */
+      while (index >= 0 && !(time >= t.clips[index].at && time < t.clips[index].at + t.clips[index].len)) index--;
+      if (index < 0) { selected = null; drawLanes(); return; }
+      const beat = E.barSeconds() / 4;
+      const point = e.altKey ? timeAt(e) : Math.round(timeAt(e) / beat) * beat;
+      selected = { id: t.id, clip: index, point };
+      drag = { x: e.clientX, at: t.clips[index].at, clip: t.clips[index], before: R.store.snapshot(), moved: false };
       canvas.setPointerCapture(e.pointerId);
+      drawLanes();
     };
     canvas.onpointermove = (e) => {
-      if (!from) return;
+      if (!drag || (!drag.moved && Math.abs(e.clientX - drag.x) < 5)) return;
+      drag.moved = true;
       const bar = E.barSeconds();
+      const beat = bar / 4;
       const pxPerSecond = view.barPx / bar;
-      let offset = from.offset + (e.clientX - from.x) / pxPerSecond;
-      const onBar = Math.round(offset / bar) * bar;
-      if (Math.abs(onBar - offset) * pxPerSecond < 6) offset = onBar; /* snaps to bar lines */
-      t.offset = Math.max(1 - t.channels[0].length / t.sampleRate, offset);
+      let delta = (e.clientX - drag.x) / pxPerSecond;
+      /* recordings move by whole beats, which keeps them in time; reference audio snaps to bar lines */
+      if (!e.altKey && !t.ref) delta = Math.round(delta / beat) * beat;
+      let at = drag.at + delta;
+      if (!e.altKey && t.ref) {
+        const onBar = Math.round(at / bar) * bar;
+        if (Math.abs(onBar - at) * pxPerSecond < 6) at = onBar;
+      }
+      drag.clip.at = Math.max(0.05 - drag.clip.len, at);
+      selected.point = 0;
       drawLane(canvas, t);
     };
-    canvas.onpointerup = () => {
-      if (!from) return;
-      const moved = t.offset !== from.offset;
-      from = null;
-      if (!moved) return;
+    canvas.onpointerup = canvas.onpointercancel = () => {
+      if (!drag) return;
+      const done = drag;
+      drag = null;
+      if (!done.moved || done.clip.at === done.at) return;
+      R.store.remember(done.before);
       R.store.changed();
       E.restart();
+    };
+  }
+
+  /* ---- section names ---- */
+  function drawSections() {
+    const box = $('sections');
+    if (box.querySelector('input')) return;
+    box.textContent = '';
+    box.style.width = view.bars * view.barPx + 'px';
+    const list = R.project.sections;
+    list.forEach((s, i) => {
+      const end = i + 1 < list.length ? list[i + 1].bar : view.bars;
+      const tag = el('div', 'section', { textContent: s.name });
+      tag.style.left = s.bar * view.barPx + 'px';
+      tag.style.width = Math.max(0, (end - s.bar) * view.barPx - 2) + 'px';
+      box.appendChild(tag);
+    });
+  }
+
+  function sections() {
+    const box = $('sections');
+    box.onclick = (e) => {
+      if (e.target.tagName === 'INPUT' || busy()) return;
+      const bar = Math.max(0, Math.floor((e.clientX - box.getBoundingClientRect().left) / view.barPx));
+      const old = R.project.sections.find((s) => s.bar === bar);
+      const input = el('input', 'secinput', { value: old ? old.name : '', maxLength: 40, placeholder: 'Name' });
+      input.style.left = bar * view.barPx + 'px';
+      let cancelled = false;
+      input.onkeydown = (k) => {
+        if (k.key === 'Escape') cancelled = true;
+        if (k.key === 'Enter' || k.key === 'Escape') { k.preventDefault(); k.stopPropagation(); input.blur(); }
+      };
+      input.onblur = () => {
+        const name = input.value.trim();
+        input.remove();
+        if (!cancelled && name !== (old ? old.name : '')) {
+          R.store.remember();
+          R.project.sections = R.project.sections.filter((s) => s.bar !== bar);
+          if (name) R.project.sections.push({ bar, name });
+          R.project.sections.sort((a, b) => a.bar - b.bar);
+          R.store.changed();
+        }
+        drawSections();
+      };
+      box.appendChild(input);
+      input.focus();
     };
   }
 
@@ -203,6 +373,9 @@
     if (document.activeElement !== $('name')) $('name').value = p.name;
     if (document.activeElement !== $('bpm')) $('bpm').value = p.bpm;
     drawRuler();
+    drawSections();
+    if (!selection()) selected = null;
+    $('editbar').hidden = !selected;
     $('lanes').textContent = '';
     p.tracks.forEach((t) => $('lanes').appendChild(trackRow(t)));
     $('content').style.width = HEAD + view.bars * view.barPx + 'px';
@@ -369,16 +542,26 @@
 
     document.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b && !$('setup').open) b.blur(); });
     document.addEventListener('keydown', (e) => {
-      if ($('setup').open || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+      if ($('setup').open || e.altKey || e.repeat) return;
       if (e.target.matches('input:not([type=range]), select, textarea')) { if (e.key === 'Enter') e.target.blur(); return; }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); return; }
+      if (e.ctrlKey || e.metaKey) return;
       const key = e.key.toLowerCase();
       if (key === ' ') { e.preventDefault(); toggle(); }
       else if (key === 'r') record();
       else if (key === 'a') $('btnArm').click();
       else if (key === 'l') $('btnLoop').click();
       else if (key === 'c') $('btnClick').click();
+      else if (key === 's') split();
+      else if (key === 'd') duplicate();
+      else if (key === 'delete' || key === 'backspace') { e.preventDefault(); erase(); }
+      else if (key === 'escape') { selected = null; drawLanes(); }
       else if (key === 'home') { e.preventDefault(); toStart(); }
     });
+    $('btnSplit').onclick = split;
+    $('btnDup').onclick = duplicate;
+    $('btnDel').onclick = erase;
+    $('btnUndo').onclick = undo;
     dropTarget();
     window.addEventListener('beforeunload', () => { E.stop(); R.store.save(); });
     window.addEventListener('resize', render);
@@ -388,6 +571,7 @@
     R.setup.init();
     controls();
     ruler();
+    sections();
     R.on('project', () => { render(); E.applyMix(); });
     R.on('mix', () => { document.querySelectorAll('.lane').forEach((row, i) => {
       const t = R.project.tracks[i];

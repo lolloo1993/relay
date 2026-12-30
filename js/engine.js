@@ -190,13 +190,13 @@
   R.on('mix', E.applyMix);
 
   /* Play project time [from, to) of one track, with `from` sounding at audio time `at`. */
-  function playSlice(run, track, at, from, to) {
-    const trackStart = track.offset + track.nudge / 1000;
+  function playSlice(run, track, clip, at, from, to) {
+    const clipStart = clip.at + track.nudge / 1000;
     const buffer = R.store.toBuffer(track);
-    const lo = Math.max(from - PRE, trackStart);
-    const hi = Math.min(to - PRE, trackStart + buffer.duration);
+    const lo = Math.max(from - PRE, clipStart);
+    const hi = Math.min(to - PRE, clipStart + clip.len);
     let when = at + (lo - from);
-    let offset = lo - trackStart;
+    let offset = clip.from + (lo - clipStart);
     let length = hi - lo;
     const late = E.ctx.currentTime + 0.003 - when;
     if (late > 0) { when += late; offset += late; length -= late; }
@@ -216,7 +216,7 @@
 
   function playSegment(run, at, from, to) {
     if (R.settings.playMode === 'gear') return; /* only the gear starts: the tracks stay silent */
-    for (const t of R.project.tracks) playSlice(run, t, at, from, to);
+    for (const t of R.project.tracks) for (const c of t.clips) playSlice(run, t, c, at, from, to);
     run.segmentEnd = to === Infinity ? Infinity : at + (to - from);
   }
 

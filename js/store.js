@@ -2,7 +2,7 @@
 /* The project: tracks, autosave in the browser, .relay files, mixdown. */
 (function (R) {
   const DB_NAME = R.SIM ? 'relay-sim' : 'relay';
-  const blank = () => ({ id: R.uid(), name: 'Untitled jam', bpm: 120, tracks: [], deleted: [], loop: { on: false, startBar: 0, endBar: 4 } });
+  const blank = () => ({ id: R.uid(), name: 'Untitled jam', bpm: 120, tracks: [], deleted: [], sections: [], loop: { on: false, startBar: 0, endBar: 4 } });
 
   R.project = blank();
 
@@ -19,19 +19,33 @@
   };
 
   const trackMeta = (t) => ({
-    id: t.id, name: t.name, author: t.author, created: t.created, offset: t.offset,
-    nudge: t.nudge, volume: t.volume, mute: t.mute, solo: t.solo, ref: t.ref,
+    id: t.id, name: t.name, author: t.author, created: t.created, offset: t.clips.length ? t.clips[0].at : t.offset,
+    nudge: t.nudge, volume: t.volume, mute: t.mute, solo: t.solo, ref: t.ref, color: t.color, clips: t.clips,
   });
   const meta = (p) => ({
     format: 'relay', version: 1, id: p.id, name: p.name, bpm: p.bpm, loop: p.loop,
-    deleted: p.deleted, tracks: p.tracks.map(trackMeta),
+    deleted: p.deleted, sections: p.sections, tracks: p.tracks.map(trackMeta),
   });
 
   /* Accept only well-formed values: project files come from someone else. */
   const num = (x, fallback, min, max) => (Number.isFinite(x) ? Math.min(max, Math.max(min, x)) : fallback);
   const str = (x, fallback) => (typeof x === 'string' && x ? x.slice(0, 80) : fallback);
+  const color = (x) => (/^#[0-9a-f]{6}$/i.test(x) ? x : '');
+  const seconds = (t) => t.channels[0].length / t.sampleRate;
+  /* A clip plays `len` seconds of the take, starting `from` seconds in, at project time `at`. */
+  function cleanClips(m, dur) {
+    if (!Array.isArray(m.clips)) return [{ at: num(m.offset, 0, -36000, 36000), from: 0, len: dur }];
+    return m.clips.slice(0, 2000).map((c) => {
+      const from = num(c && c.from, 0, 0, dur);
+      return { at: num(c && c.at, 0, -36000, 36000), from, len: num(c && c.len, 0, 0, dur - from) };
+    }).filter((c) => c.len > 0.005);
+  }
+  const cleanSections = (list) => (Array.isArray(list) ? list : [])
+    .filter((s) => s && Number.isInteger(s.bar) && s.bar >= 0 && s.bar <= 4000 && typeof s.name === 'string' && s.name)
+    .map((s) => ({ bar: s.bar, name: s.name.slice(0, 40) })).sort((a, b) => a.bar - b.bar);
   function cleanTrack(m, audio) {
     return {
+      color: color(m.color), clips: cleanClips(m, audio.channels[0].length / audio.sampleRate),
       id: str(m.id, R.uid()), name: str(m.name, 'Take'), author: str(m.author, ''), created: num(m.created, Date.now(), 0, 1e14),
       offset: num(m.offset, 0, -36000, 36000), nudge: num(m.nudge, 0, -500, 500), volume: num(m.volume, 1, 0, 1.5),
       mute: !!m.mute, solo: !!m.solo, ref: !!m.ref, sampleRate: audio.sampleRate, channels: audio.channels,
@@ -43,6 +57,7 @@
     return {
       id: str(m.id, R.uid()), name: str(m.name, 'Untitled jam'), bpm: num(m.bpm, 120, 40, 240),
       loop: { on: !!loop.on, startBar, endBar: Math.round(num(loop.endBar, startBar + 4, startBar + 1, 4001)) },
+      sections: cleanSections(m.sections),
       deleted: Array.isArray(m.deleted) ? m.deleted.filter((x) => typeof x === 'string') : [], tracks,
     };
   }
@@ -92,6 +107,8 @@
 
   store.addTrack = function (data) {
     const t = Object.assign({ id: R.uid(), author: R.settings.name, created: Date.now(), nudge: 0, volume: 1, mute: false, solo: false, ref: false }, data);
+    t.clips = t.clips || [{ at: t.offset, from: 0, len: seconds(t) }];
+    t.color = t.color || '';
     t.name = t.name || 'Take ' + (R.project.tracks.filter((x) => !x.ref).length + R.project.deleted.length + 1);
     R.project.tracks.push(t);
     store.changed();
@@ -131,6 +148,24 @@
         store.changed();
       },
     });
+  };
+
+  /* Undo for clip edits and section names. Audio is never changed, so only the positions are kept. */
+  const history = [];
+  store.snapshot = () => ({
+    project: R.project.id,
+    sections: R.project.sections.map((s) => ({ ...s })),
+    clips: new Map(R.project.tracks.map((t) => [t.id, t.clips.map((c) => ({ ...c }))])),
+  });
+  store.remember = (snapshot = store.snapshot()) => { history.push(snapshot); if (history.length > 50) history.shift(); };
+  store.canUndo = () => history.length > 0 && history[history.length - 1].project === R.project.id;
+  store.undo = function () {
+    if (!store.canUndo()) { R.toast('Nothing to undo.'); return false; }
+    const last = history.pop();
+    R.project.sections = last.sections;
+    for (const t of R.project.tracks) if (last.clips.has(t.id)) t.clips = last.clips.get(t.id);
+    store.changed();
+    return true;
   };
 
   store.reset = function () {
@@ -180,6 +215,8 @@
       if (!current.tracks.length) current.bpm = incoming.bpm;
       else if (incoming.bpm !== current.bpm) R.toast(`That file is at ${incoming.bpm} BPM, yours at ${current.bpm}. Kept yours.`, { warn: true });
       current.tracks.push(...fresh);
+      for (const s of incoming.sections) if (!current.sections.some((x) => x.bar === s.bar)) current.sections.push(s);
+      current.sections.sort((a, b) => a.bar - b.bar);
       store.changed();
       R.toast(fresh.length ? `Added ${fresh.length} new track${fresh.length > 1 ? 's' : ''} to this jam.` : 'Nothing new in that file.');
       return;
@@ -202,19 +239,23 @@
 
   /* All audible tracks as one stereo mix, or null when there is nothing to hear. */
   async function renderMix() {
-    const tracks = R.project.tracks.filter(store.audible);
+    const tracks = R.project.tracks.filter((t) => store.audible(t) && t.clips.length);
     if (!tracks.length) { R.toast('Nothing to export yet.'); return null; }
     const rate = 48000;
-    const end = Math.max(...tracks.map((t) => t.offset + t.nudge / 1000 + t.channels[0].length / t.sampleRate));
+    const end = Math.max(...tracks.flatMap((t) => t.clips.map((c) => c.at + t.nudge / 1000 + c.len)));
     const ctx = new OfflineAudioContext(2, Math.max(1, Math.ceil(end * rate)), rate);
     for (const t of tracks) {
-      const src = ctx.createBufferSource();
       const gain = ctx.createGain();
-      src.buffer = store.toBuffer(t);
       gain.gain.value = t.volume;
-      src.connect(gain).connect(ctx.destination);
-      const at = t.offset + t.nudge / 1000;
-      src.start(Math.max(0, at), Math.max(0, -at));
+      gain.connect(ctx.destination);
+      for (const c of t.clips) {
+        const src = ctx.createBufferSource();
+        src.buffer = store.toBuffer(t);
+        src.connect(gain);
+        const at = c.at + t.nudge / 1000;
+        const skip = Math.max(0, -at);
+        if (c.len > skip) src.start(Math.max(0, at), c.from + skip, c.len - skip);
+      }
     }
     const out = await ctx.startRendering();
     const mix = [out.getChannelData(0), out.getChannelData(1)];

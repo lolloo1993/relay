@@ -34,6 +34,14 @@ Drop an audio file (WAV, MP3, FLAC, OGG, M4A) anywhere on the window, or pick it
 - It does not stretch: set the BPM, here and on your gear, to the file's tempo.
 - It is saved inside the `.relay` file, so your friend gets it too. Mute it before **Export WAV** or **Export MP3** if you do not want it in the mix.
 
+## Edit and arrange
+
+- **Click** a clip to select it, **drag** to move it (hold Alt to move freely).
+- **S** cuts at the dotted line where you clicked, **D** duplicates, **Del** deletes, **Ctrl+Z** undoes. The same buttons appear at the bottom.
+- **Sections:** click a bar in the top row and type a name. Clear the name to remove it.
+- The coloured square sets a track's colour; drag **⠿** to reorder tracks.
+- When you open your friend's file, only their **new tracks** and section names are added. Their edits to tracks you already have are not.
+
 ## Export the mix
 
 **Export WAV** keeps full quality. **Export MP3** (192 kbit/s) makes a file about an eighth of the size, for sending around. Both contain what you hear: muted tracks are left out.

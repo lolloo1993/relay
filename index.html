@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Relay</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='7' fill='%23ffb23e'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="style.css?v=10">
+  <link rel="stylesheet" href="style.css?v=11">
 </head>
 <body>
   <header>
@@ -43,9 +43,15 @@
 
   <main id="scroll">
     <div id="content">
-      <div class="row ruler">
-        <div class="head">Drag over bars to loop</div>
-        <canvas id="ruler"></canvas>
+      <div class="top">
+        <div class="row sectionrow">
+          <div class="head">Sections: click a bar to name it</div>
+          <div id="sections"></div>
+        </div>
+        <div class="row ruler">
+          <div class="head">Drag over bars to loop</div>
+          <canvas id="ruler"></canvas>
+        </div>
       </div>
       <div id="lanes"></div>
       <div id="playhead"></div>
@@ -60,6 +66,13 @@
       <p>Want something to play along to? Drop an audio file anywhere on this window.</p>
     </div>
   </main>
+
+  <div id="editbar" hidden>
+    <button id="btnSplit" title="Cut the clip at the dotted line (S)">✂ Split</button>
+    <button id="btnDup" title="Copy the clip right after itself (D)">⧉ Duplicate</button>
+    <button id="btnDel" title="Delete the clip (Del)">✕ Delete</button>
+    <button id="btnUndo" title="Undo the last edit (Ctrl+Z)">↶ Undo</button>
+  </div>
 
   <div id="countin" hidden></div>
   <div id="toasts" aria-live="polite"></div>
@@ -118,13 +131,13 @@
   </dialog>
 
   <!-- raise the v= number with every change, so browsers drop their old copies -->
-  <script src="js/vendor/lame.min.js?v=10"></script>
-  <script src="js/util.js?v=10"></script>
-  <script src="js/store.js?v=10"></script>
-  <script src="js/midi.js?v=10"></script>
-  <script src="js/engine.js?v=10"></script>
-  <script src="js/setup.js?v=10"></script>
+  <script src="js/vendor/lame.min.js?v=11"></script>
+  <script src="js/util.js?v=11"></script>
+  <script src="js/store.js?v=11"></script>
+  <script src="js/midi.js?v=11"></script>
+  <script src="js/engine.js?v=11"></script>
+  <script src="js/setup.js?v=11"></script>
   <script>if (window.Relay.SIM) document.write('<script src="tests/sim.js"><\/script>');</script>
-  <script src="js/ui.js?v=10"></script>
+  <script src="js/ui.js?v=11"></script>
 </body>
 </html>
